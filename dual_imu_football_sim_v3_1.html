@@ -1,0 +1,1608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dual-IMU football simulator v0.3.1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #EEF1F4;
+  --panel: #FFFFFF;
+  --ink: #1B2A3A;
+  --muted: #5B6B7B;
+  --line: #D3DAE1;
+  --field: #F6F8FA;
+  --accent: #1F5F8B;
+  --accent-ink: #FFFFFF;
+  --imuA: #B4233C;
+  --imuB: #1D6FB8;
+  --com: #C98A00;
+  --mid: #7A4FB5;
+  --scene: #E4E9EE;
+  --grid: #B9C3CC;
+  --warn-bg: #FFF4DA;
+  --warn-ink: #7A5200;
+  --err-bg: #FBE3E6;
+  --err-ink: #8E1B2E;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #11161B;
+    --panel: #182028;
+    --ink: #DCE3EA;
+    --muted: #8D9AA7;
+    --line: #2A3540;
+    --field: #1E2832;
+    --accent: #5FA3D3;
+    --accent-ink: #0E1A24;
+    --imuA: #E0566B;
+    --imuB: #4C9BE0;
+    --com: #E5B030;
+    --mid: #A784DA;
+    --scene: #141A20;
+    --grid: #34414D;
+    --warn-bg: #3A2F14;
+    --warn-ink: #F0CF7A;
+    --err-bg: #3D1C22;
+    --err-ink: #F4A3AF;
+  }
+}
+*, *::before, *::after { box-sizing: inherit; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.app { display: grid; grid-template-columns: 340px 1fr; height: 100%; }
+.panel {
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  padding: 20px 20px 28px;
+}
+.panel h1 { font-size: 19px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+.panel .sub { color: var(--muted); margin: 2px 0 18px; }
+fieldset { border: 0; padding: 0; margin: 0 0 18px; }
+legend { font-weight: 600; font-size: 13.5px; padding: 0; margin-bottom: 8px; }
+.row { display: grid; grid-template-columns: 1fr; gap: 4px; margin-bottom: 10px; }
+.row > label, .vec > .vlabel { color: var(--muted); font-size: 12.5px; }
+.vec { margin-bottom: 10px; }
+.vec .cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+input[type="number"], select {
+  width: 100%;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.cells input { padding: 6px 6px; }
+input:disabled, select:disabled { opacity: 0.45; }
+input:focus-visible, select:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.hint { color: var(--muted); font-size: 12px; margin: 2px 0 0; }
+.case-desc { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+button {
+  font: inherit; cursor: pointer;
+  border: 1px solid var(--line); background: var(--field); color: var(--ink);
+  border-radius: 6px; padding: 7px 12px;
+}
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary {
+  background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+  font-weight: 600; width: 100%; padding: 10px 12px;
+}
+#msgs p { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; font-size: 12.5px; }
+#msgs .warn { background: var(--warn-bg); color: var(--warn-ink); }
+#msgs .err { background: var(--err-bg); color: var(--err-ink); }
+.export { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.export .all { grid-column: 1 / -1; }
+.summary { font-size: 12.5px; color: var(--muted); margin-top: 12px; font-variant-numeric: tabular-nums; }
+.summary div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 3px 0; }
+.summary span:last-child { color: var(--ink); }
+
+.stage { position: relative; display: grid; grid-template-rows: 1fr auto; min-width: 0; }
+#viewport { position: relative; min-height: 0; overflow: hidden; background: var(--scene); }
+#viewport canvas { display: block; touch-action: none; }
+.overlay {
+  position: absolute; background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  font-size: 12.5px; backdrop-filter: blur(4px);
+}
+.readout { top: 12px; right: 12px; min-width: 300px; max-width: calc(100% - 24px); font-variant-numeric: tabular-nums; }
+.readout table { border-collapse: collapse; width: 100%; }
+.readout td { padding: 2px 0; vertical-align: top; }
+.readout td:first-child { color: var(--muted); padding-right: 10px; white-space: nowrap; }
+.readout td:last-child { text-align: right; white-space: nowrap; }
+.readout .a { color: var(--imuA); }
+.readout .b { color: var(--imuB); }
+.legend { left: 12px; bottom: 12px; display: grid; gap: 4px; }
+.legend .axes b { font-weight: 600; }
+.groundflag {
+  left: 50%; bottom: 12px; transform: translateX(-50%);
+  background: color-mix(in srgb, var(--warn-bg) 92%, transparent); color: var(--warn-ink);
+  border-color: color-mix(in srgb, var(--warn-ink) 30%, transparent);
+  padding: 6px 10px; max-width: min(420px, calc(100% - 420px)); text-align: center; pointer-events: none;
+}
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.viewctl { left: 12px; top: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 340px); }
+.viewctl label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+.viewctl button { padding: 4px 10px; }
+.empty {
+  position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted);
+  text-align: center; padding: 20px; pointer-events: none;
+}
+.transport {
+  display: grid; grid-template-columns: auto auto auto 1fr auto; gap: 10px; align-items: center;
+  padding: 10px 14px; background: var(--panel); border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.transport input[type="range"] { width: 100%; accent-color: var(--accent); }
+.transport select { width: auto; }
+#tlabel { min-width: 150px; text-align: right; color: var(--muted); }
+
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(420px, 70vh); height: auto; }
+  .panel { border-right: 0; border-bottom: 1px solid var(--line); }
+  .readout { min-width: 0; font-size: 11px; }
+  .viewctl { max-width: calc(100% - 270px); }
+  .groundflag { bottom: auto; top: 60px; max-width: calc(100% - 24px); }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <h1>Dual-IMU football simulator</h1>
+    <p class="sub">Version 0.3.1, ideal or configurable sensor errors. Generates reference data and synthetic IMU measurements only.</p>
+
+    <form id="cfg" onsubmit="return false" novalidate>
+      <fieldset>
+        <legend>Motion</legend>
+        <div class="row">
+          <label for="case">Motion case</label>
+          <select id="case">
+            <option value="M0">M0: completely stationary</option>
+            <option value="M1">M1: 2D translation (projectile, no spin)</option>
+            <option value="M2a">M2a: stationary, constant spin</option>
+            <option value="M2b">M2b: stationary, spin-up</option>
+            <option value="M2c">M2c: stationary, spin about sensor axis</option>
+            <option value="M3" selected>M3: 3D translation with rotation</option>
+          </select>
+          <p class="case-desc" id="caseDesc"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Sampling</legend>
+        <div class="two">
+          <div class="row"><label for="T">Post-launch duration T (s)</label><input id="T" type="number" step="any" value="1.4"></div>
+          <div class="row"><label for="fs">Sample rate f<sub>s</sub> (Hz)</label><input id="fs" type="number" step="any" value="208"></div>
+        </div>
+        <div class="two">
+          <div class="row"><label for="Ts">Stationary T<sub>s</sub> (s)</label><input id="Ts" type="number" step="any" value="0.5"></div>
+          <div class="row"><label for="TL">Launch T<sub>L</sub> (s)</label><input id="TL" type="number" step="any" value="0.15"></div>
+        </div>
+        <p class="hint" id="durHint"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Ball and sensors</legend>
+        <div class="two">
+          <div class="row"><label for="R">Ball radius R (m)</label><input id="R" type="number" step="any" value="0.11"></div>
+          <div class="row"><label for="L">IMU separation L (m)</label><input id="L" type="number" step="any" value="0.2"></div>
+        </div>
+        <div class="vec">
+          <span class="vlabel">Midpoint offset from true COM, δ, body frame (m)</span>
+          <div class="cells">
+            <input id="dx" type="number" step="any" value="0" aria-label="delta x">
+            <input id="dy" type="number" step="any" value="0" aria-label="delta y">
+            <input id="dz" type="number" step="any" value="0" aria-label="delta z">
+          </div>
+          <p class="hint">IMU A at δ + (L/2)ẑ<sub>b</sub>, IMU B at δ − (L/2)ẑ<sub>b</sub>, both sensor z-axes pointing radially outward. IMU A's axes are the body axes; IMU B is rotated 180° about y<sub>b</sub> (x<sub>B</sub> = −x<sub>b</sub>, y<sub>B</sub> = y<sub>b</sub>, z<sub>B</sub> = −z<sub>b</sub>). δ is exported to the pipeline as an assumed-known value.</p>
+        </div>
+        <div class="row"><label for="g">Gravity magnitude g (m/s²)</label><input id="g" type="number" step="any" value="9.81"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Initial conditions (true COM)</legend>
+        <p class="hint" style="margin:0 0 8px">The ball starts at rest (zero velocity and angular velocity). p₀ and the orientation are reference-only; the pipeline receives neither.</p>
+        <div class="vec">
+          <span class="vlabel">Start position p₀, world frame (m)</span>
+          <div class="cells">
+            <input id="px" type="number" step="any" value="0" aria-label="p0 x">
+            <input id="py" type="number" step="any" value="0" aria-label="p0 y">
+            <input id="pz" type="number" step="any" value="1" aria-label="p0 z">
+          </div>
+          <p class="hint">Absolute position for the 3D view and ground check. Reference displacement columns (com_d*, mid_d*) are relative to it.</p>
+        </div>
+        <div class="vec">
+          <span class="vlabel">Launch velocity v<sub>L</sub> at release, world frame (m/s)</span>
+          <div class="cells">
+            <input id="vx" type="number" step="any" value="8" aria-label="v0 x">
+            <input id="vy" type="number" step="any" value="1.5" aria-label="v0 y">
+            <input id="vz" type="number" step="any" value="6" aria-label="v0 z">
+          </div>
+          <p class="hint">Reached from rest by a Hann acceleration pulse over T<sub>L</sub> (ball supported during launch), then free flight under gravity.</p>
+        </div>
+        <div class="vec">
+          <span class="vlabel">Orientation: yaw, pitch, roll (deg, ZYX intrinsic)</span>
+          <div class="cells">
+            <input id="yaw" type="number" step="any" value="0" aria-label="yaw">
+            <input id="pitch" type="number" step="any" value="0" aria-label="pitch">
+            <input id="roll" type="number" step="any" value="0" aria-label="roll">
+          </div>
+          <p class="hint">Converted to a body-to-world quaternion (w, x, y, z), exported as reference only.</p>
+          <label class="hint" style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;margin-top:4px"><input type="checkbox" id="headingCompat" checked style="margin-top:2px"> DIFP-compatible heading: keep only the tilt (shortest-arc rotation from body up to world up), matching DIFP's stationary initialisation. The removed yaw is exported as reference only.</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Rotation</legend>
+        <div class="vec">
+          <span class="vlabel">Spin axis n, body frame (normalised on use)</span>
+          <div class="cells">
+            <input id="nx" type="number" step="any" value="0.3" aria-label="axis x">
+            <input id="ny" type="number" step="any" value="0.2" aria-label="axis y">
+            <input id="nz" type="number" step="any" value="1" aria-label="axis z">
+          </div>
+        </div>
+        <div class="two">
+          <div class="row"><label for="w0">Spin rate after launch ω<sub>L</sub> (rad/s)</label><input id="w0" type="number" step="any" value="31.4159"></div>
+          <div class="row"><label for="alpha">Angular accel α (rad/s²)</label><input id="alpha" type="number" step="any" value="0"></div>
+        </div>
+        <p class="hint" id="revHint"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Sensor errors</legend>
+        <div class="two">
+          <div class="row"><label for="errMode">Sensor model</label>
+            <select id="errMode"><option value="ideal" selected>Ideal</option><option value="noisy">Noise and bias</option></select></div>
+          <div class="row"><label for="seed">Random seed</label><input id="seed" type="number" step="1" min="0" value="1"></div>
+        </div>
+        <p class="hint" style="margin:-4px 0 10px">Applied in each sensor frame: m = S·m<sub>true</sub> + b + n. S = identity and time-varying bias = 0 in this version. n is white Gaussian with per-sample standard deviation σ, independent per IMU, axis and sample. Same settings and seed give identical values.</p>
+        <div id="errBlocks">
+          <div class="vec"><span class="vlabel" style="color:var(--imuA);font-weight:600">IMU A</span></div>
+          <div class="two">
+            <div class="row"><label for="saA">Accel σ (m/s²)</label><input id="saA" type="number" step="any" min="0" value="0"></div>
+            <div class="row"><label for="sgA">Gyro σ (rad/s)</label><input id="sgA" type="number" step="any" min="0" value="0"></div>
+          </div>
+          <div class="vec"><span class="vlabel">Accel bias b<sub>a</sub>, sensor frame (m/s²)</span>
+            <div class="cells"><input id="baAx" type="number" step="any" value="0" aria-label="IMU A accel bias x"><input id="baAy" type="number" step="any" value="0" aria-label="IMU A accel bias y"><input id="baAz" type="number" step="any" value="0" aria-label="IMU A accel bias z"></div></div>
+          <div class="vec"><span class="vlabel">Gyro bias b<sub>g</sub>, sensor frame (rad/s)</span>
+            <div class="cells"><input id="bgAx" type="number" step="any" value="0" aria-label="IMU A gyro bias x"><input id="bgAy" type="number" step="any" value="0" aria-label="IMU A gyro bias y"><input id="bgAz" type="number" step="any" value="0" aria-label="IMU A gyro bias z"></div></div>
+          <div class="vec"><span class="vlabel" style="color:var(--imuB);font-weight:600">IMU B</span></div>
+          <div class="two">
+            <div class="row"><label for="saB">Accel σ (m/s²)</label><input id="saB" type="number" step="any" min="0" value="0"></div>
+            <div class="row"><label for="sgB">Gyro σ (rad/s)</label><input id="sgB" type="number" step="any" min="0" value="0"></div>
+          </div>
+          <div class="vec"><span class="vlabel">Accel bias b<sub>a</sub>, sensor frame (m/s²)</span>
+            <div class="cells"><input id="baBx" type="number" step="any" value="0" aria-label="IMU B accel bias x"><input id="baBy" type="number" step="any" value="0" aria-label="IMU B accel bias y"><input id="baBz" type="number" step="any" value="0" aria-label="IMU B accel bias z"></div></div>
+          <div class="vec"><span class="vlabel">Gyro bias b<sub>g</sub>, sensor frame (rad/s)</span>
+            <div class="cells"><input id="bgBx" type="number" step="any" value="0" aria-label="IMU B gyro bias x"><input id="bgBy" type="number" step="any" value="0" aria-label="IMU B gyro bias y"><input id="bgBz" type="number" step="any" value="0" aria-label="IMU B gyro bias z"></div></div>
+        </div>
+        <p class="hint" id="noiseHint" style="margin-bottom:10px"></p>
+        <div class="two">
+          <div class="row"><label for="rangeAcc">Accel full scale (±g)</label><input id="rangeAcc" type="number" step="any" value="16"></div>
+          <div class="row"><label for="rangeGyro">Gyro full scale (±dps)</label><input id="rangeGyro" type="number" step="any" value="2000"></div>
+        </div>
+        <p class="hint">Used only to warn when either IMU's measured axis values (COM specific force plus its own centripetal and tangential terms) exceed the range. Nothing is clipped.</p>
+      </fieldset>
+
+      <div id="msgs" role="status" aria-live="polite"></div>
+      <button id="generate" class="primary" type="button">Generate run</button>
+
+      <fieldset style="margin-top:18px">
+        <legend>Export</legend>
+        <div class="export">
+          <button id="dlRef" type="button" disabled>Reference CSV</button>
+          <button id="dlCfg" type="button" disabled>Config JSON</button>
+          <button id="dlA" type="button" disabled>IMU A CSV</button>
+          <button id="dlB" type="button" disabled>IMU B CSV</button>
+          <button id="dlAll" class="all" type="button" disabled>Download all four files</button>
+        </div>
+        <div class="summary" id="summary"></div>
+      </fieldset>
+    </form>
+  </aside>
+
+  <main class="stage">
+    <div id="viewport">
+      <div class="empty" id="empty">Set the parameters and generate a run to see the ball and its trajectory.</div>
+      <div class="overlay viewctl">
+        <label><input type="checkbox" id="follow"> Follow ball</label>
+        <label><input type="checkbox" id="imuPaths"> IMU paths</label>
+        <button id="fit" type="button">Fit to path</button>
+      </div>
+      <div class="overlay readout" id="readout" hidden>
+        <table>
+          <tr><td>Sample k, time t</td><td id="r_t"></td></tr>
+          <tr><td>COM position (m)</td><td id="r_p"></td></tr>
+          <tr><td>COM speed (m/s)</td><td id="r_v"></td></tr>
+          <tr><td>|ω| (rad/s)</td><td id="r_w"></td></tr>
+          <tr><td>Quaternion w, x, y, z</td><td id="r_q"></td></tr>
+          <tr><td class="a">IMU A accel (m/s²)</td><td id="r_fa"></td></tr>
+          <tr><td class="b">IMU B accel (m/s²)</td><td id="r_fb"></td></tr>
+          <tr><td class="a">IMU A gyro (rad/s)</td><td id="r_ga"></td></tr>
+          <tr><td class="b">IMU B gyro (rad/s)</td><td id="r_gb"></td></tr>
+        </table>
+      </div>
+      <div class="overlay groundflag" id="groundFlag" role="status" hidden></div>
+      <div class="overlay legend">
+        <span><i style="background:var(--imuA)"></i>IMU A (+z<sub>b</sub>)</span>
+        <span><i style="background:var(--imuB)"></i>IMU B (−z<sub>b</sub>)</span>
+        <span><i style="background:var(--com)"></i>True COM and its path</span>
+        <span><i style="background:var(--mid)"></i>IMU geometric midpoint</span>
+        <span class="axes">World axes: <b style="color:#D2463C">X</b>, <b style="color:#3A9A4A">Y</b>, <b style="color:#3D6FD0">Z</b> (up), gizmo bottom right</span>
+        <span>Short lines on the ball: body axes x<sub>b</sub>, y<sub>b</sub>, z<sub>b</sub></span>
+        <span>Shorter lines at each IMU: its sensor axes x, y, z</span>
+      </div>
+    </div>
+    <div class="transport">
+      <button id="play" type="button" disabled>Play</button>
+      <button id="restart" type="button" disabled>Restart</button>
+      <select id="speed" aria-label="Playback speed">
+        <option value="0.1">0.1×</option>
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+      </select>
+      <input type="range" id="scrub" min="0" max="0" step="1" value="0" disabled aria-label="Time scrubber">
+      <span id="tlabel">No run generated</span>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script id="sim-core">
+// ==CORE-START==
+/*
+ * SimCore: pure physics and export module (no DOM, no rendering).
+ * Generates exact reference kinematics and synthetic IMU measurements (ideal or with
+ * configurable sensor errors). Does NOT calibrate, reconstruct trajectories or evaluate anything.
+ *
+ * Conventions
+ *   World frame: right-handed, z-up. Gravity g = (0, 0, -g).
+ *   Body frame: fixed to the ball, origin at the TRUE centre of mass, axes aligned with IMU A's
+ *     sensor frame. IMU baseline along z_b (IMU A at +z_b, IMU B at -z_b).
+ *   Mounting: M_i = BS_R_i maps sensor-frame vectors to the body frame (v_body = M_i v_sensor).
+ *     IMU A: identity. IMU B: 180 deg about y_b, diag(-1, 1, -1).
+ *   Quaternion: Hamilton, active body-to-world, scalar-first (w, x, y, z).
+ *   Accelerometer: specific force f = C^T (a - g) plus rotational terms, in each sensor frame.
+ *   Gyroscope: body-frame angular velocity, expressed in each sensor frame.
+ *   Clock: t_k = k / fs from integer index k, shared by both IMUs.
+ *   Phases: 0 stationary [0, Ts), 1 launch / spin-up [Ts, Ts + TL), 2 post-launch motion.
+ *   Sensor errors (sensor frame): m[k] = S m_true[k] + b + db[k] + n[k].
+ */
+var SimCore = (function () {
+  'use strict';
+
+  var VERSION = '0.3.1';
+  var MAX_SAMPLES = 500000;
+  var G_STD = 9.80665; // standard gravity, used only to express datasheet full-scale ranges in m/s^2
+
+  // ---- vector helpers (arrays of length 3) ----
+  function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function scale(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function cross(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  }
+  function norm(a) { return Math.sqrt(dot(a, a)); }
+
+  // ---- quaternion helpers: Hamilton, scalar-first [w, x, y, z] ----
+  function qmul(a, b) {
+    return [
+      a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+      a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+      a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+      a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]
+    ];
+  }
+  function qnormalize(q) {
+    var n = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    return [q[0] / n, q[1] / n, q[2] / n, q[3] / n];
+  }
+  function qconj(q) { return [q[0], -q[1], -q[2], -q[3]]; }
+  function qFromAxisAngle(n, theta) {
+    var h = theta / 2, s = Math.sin(h);
+    return [Math.cos(h), n[0] * s, n[1] * s, n[2] * s];
+  }
+  // Rotation matrix C (body -> world) from unit quaternion.
+  function qToMat(q) {
+    var w = q[0], x = q[1], y = q[2], z = q[3];
+    return [
+      [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+      [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]
+    ];
+  }
+  function matVec(M, v) {
+    return [
+      M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2],
+      M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2],
+      M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2]
+    ];
+  }
+  function matTVec(M, v) {
+    return [
+      M[0][0] * v[0] + M[1][0] * v[1] + M[2][0] * v[2],
+      M[0][1] * v[0] + M[1][1] * v[1] + M[2][1] * v[2],
+      M[0][2] * v[0] + M[1][2] * v[1] + M[2][2] * v[2]
+    ];
+  }
+  // ZYX intrinsic: q = qz(yaw) * qy(pitch) * qx(roll)
+  function qFromEulerZYXDeg(yaw, pitch, roll) {
+    var d = Math.PI / 180;
+    return qnormalize(qmul(qmul(
+      qFromAxisAngle([0, 0, 1], yaw * d),
+      qFromAxisAngle([0, 1, 0], pitch * d)),
+      qFromAxisAngle([1, 0, 0], roll * d)));
+  }
+  // Tilt-only (shortest-arc) part of a body-to-world orientation: the minimal rotation taking the
+  // body-frame 'up' direction C^T z to world z. This is what DIFP's initial estimate
+  // (Rotation.align_vectors on one stationary accelerometer vector) returns for ideal data.
+  // Returns null when the ball is upside down (heading of the shortest arc undefined).
+  function qTiltOnly(q) {
+    var C = qToMat(q), b = [C[2][0], C[2][1], C[2][2]];
+    var c = 1 + b[2];
+    if (c < 1e-9) return null;
+    return qnormalize([c, b[1], -b[0], 0]); // [1 + b.z, b x z]
+  }
+  var IDENTITY = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+  // ---- unit-area raised-cosine (Hann) pulse on [0, D] ----
+  // Returns [h0, h1, h2]: the pulse, its integral and its double integral at tau.
+  // h0(0) = h0(D) = 0, h1(D) = 1, h2(D) = D / 2.
+  function hann(tau, D) {
+    var w = 2 * Math.PI / D;
+    return [
+      (1 - Math.cos(w * tau)) / D,
+      (tau - Math.sin(w * tau) / w) / D,
+      (0.5 * tau * tau + (Math.cos(w * tau) - 1) / (w * w)) / D
+    ];
+  }
+
+  // ---- seeded random numbers (reproducible within one JavaScript engine) ----
+  // sfc32 seeded with the four distinct words (seed, stream id, constant, 1), so every
+  // (seed, stream) pair has its own state. Box-Muller turns uniforms into standard normals.
+  function sfc32(a, b, c, d) {
+    return function () {
+      a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
+      var t = (a + b) | 0;
+      a = b ^ (b >>> 9);
+      b = (c + (c << 3)) | 0;
+      c = (c << 21) | (c >>> 11);
+      d = (d + 1) | 0;
+      t = (t + d) | 0;
+      c = (c + t) | 0;
+      return t >>> 0;
+    };
+  }
+  function gaussStream(seed, id) {
+    var r = sfc32(seed >>> 0, id >>> 0, 0x6a09e667, 1), spare = null;
+    for (var i = 0; i < 15; i++) r();
+    return function () {
+      if (spare !== null) { var s = spare; spare = null; return s; }
+      var u1 = (r() + 0.5) / 4294967296, u2 = (r() + 0.5) / 4294967296;
+      var m = Math.sqrt(-2 * Math.log(u1)), a = 2 * Math.PI * u2;
+      spare = m * Math.sin(a);
+      return m * Math.cos(a);
+    };
+  }
+  var STREAMS = { A: { accNoise: 1, gyroNoise: 2, accWalk: 3, gyroWalk: 4 }, B: { accNoise: 5, gyroNoise: 6, accWalk: 7, gyroWalk: 8 } };
+
+  // ---- motion cases ----
+  // translating: COM launched by a Hann pulse to vL, then projectile (a = g); otherwise COM fixed.
+  // launchTrans / launchRot: the case has a launch (translational) / spin-up (rotational) Hann pulse.
+  // constAlpha: constant angular acceleration from rest after the stationary phase (M2b).
+  var CASES = {
+    M0: { name: 'Completely stationary', translating: false, rotating: false, launchTrans: false, launchRot: false, constAlpha: false,
+      v0Mask: [0, 0, 0], axisFixed: null, usesW: false, usesAlpha: false,
+      description: 'COM fixed at p0, no rotation, for the whole recording (T_s + T). Each accelerometer reads gravity reaction rotated into its frame; gyros read zero.' },
+    M1: { name: '2D translation (projectile, no spin)', translating: true, rotating: false, launchTrans: true, launchRot: false, constAlpha: false,
+      v0Mask: [1, 0, 1], axisFixed: null, usesW: false, usesAlpha: false,
+      description: 'At rest for T_s, Hann launch over T_L to v_L in the world x-z plane, then free flight for T with no rotation. v_L,y is forced to 0.' },
+    M2a: { name: 'Stationary, constant spin', translating: false, rotating: true, launchTrans: false, launchRot: true, constAlpha: false,
+      v0Mask: [0, 0, 0], axisFixed: null, usesW: true, usesAlpha: false,
+      description: 'COM held fixed (rig-supported). At rest for T_s, Hann spin-up over T_L to ω_L about body axis n, then constant spin for T.' },
+    M2b: { name: 'Stationary, spin-up', translating: false, rotating: true, launchTrans: false, launchRot: false, constAlpha: true,
+      v0Mask: [0, 0, 0], axisFixed: null, usesW: false, usesAlpha: true,
+      description: 'COM held fixed. At rest for T_s, then constant angular acceleration α from rest about body axis n for T. Exercises the tangential α × ρ term. No launch phase.' },
+    M2c: { name: 'Stationary, spin about sensor axis', translating: false, rotating: true, launchTrans: false, launchRot: true, constAlpha: false,
+      v0Mask: [0, 0, 0], axisFixed: [0, 0, 1], usesW: true, usesAlpha: false,
+      description: 'COM held fixed. At rest for T_s, Hann spin-up over T_L to ω_L about body z (the IMU baseline), then constant spin for T. With δ = 0 the rotational terms vanish at both sensors.' },
+    M3: { name: '3D translation with rotation', translating: true, rotating: true, launchTrans: true, launchRot: true, constAlpha: false,
+      v0Mask: [1, 1, 1], axisFixed: null, usesW: true, usesAlpha: false,
+      description: 'At rest for T_s, simultaneous Hann launch to v_L and spin-up to ω_L about body axis n over T_L, then free flight for T with constant spin (a uniform sphere is torque-free).' }
+  };
+
+  function isVec3(v) { return v && v.length === 3 && v.every(function (x) { return typeof x === 'number' && isFinite(x); }); }
+  function isMat3(M) { return M && M.length === 3 && M.every(isVec3); }
+
+  // Validate raw inputs and produce the effective configuration actually simulated.
+  function resolve(raw) {
+    var errors = [], warnings = [];
+    var c = CASES[raw.caseId];
+    if (!c) { errors.push('Unknown motion case.'); return { errors: errors, warnings: warnings }; }
+
+    var scalarNames = { T: 'Post-launch duration T', fs: 'Sample rate', R: 'Ball radius', L: 'IMU separation', g: 'Gravity', w0: 'Spin rate after launch', alpha: 'Angular acceleration', Ts: 'Stationary duration T_s', TL: 'Launch duration T_L' };
+    Object.keys(scalarNames).forEach(function (k) {
+      if (typeof raw[k] !== 'number' || !isFinite(raw[k])) errors.push(scalarNames[k] + ' must be a number.');
+    });
+    var vecNames = { p0: 'Start position p0', v0: 'Launch velocity v_L', delta: 'Midpoint offset δ', axis: 'Spin axis', euler: 'Orientation' };
+    Object.keys(vecNames).forEach(function (k) { if (!isVec3(raw[k])) errors.push(vecNames[k] + ' needs three numeric components.'); });
+
+    var errMode = raw.errMode === 'noisy' ? 'noisy' : 'ideal';
+    var seed = raw.seed;
+    if (errMode === 'noisy') {
+      if (typeof seed !== 'number' || !isFinite(seed) || seed < 0 || seed > 4294967295 || Math.floor(seed) !== seed) errors.push('Random seed must be a whole number from 0 to 4294967295.');
+      ['A', 'B'].forEach(function (X) {
+        var e = (raw.imuErr || {})[X] || {};
+        if (typeof e.sigma_a !== 'number' || !isFinite(e.sigma_a) || e.sigma_a < 0) errors.push('IMU ' + X + ' accelerometer σ must be a number ≥ 0.');
+        if (typeof e.sigma_g !== 'number' || !isFinite(e.sigma_g) || e.sigma_g < 0) errors.push('IMU ' + X + ' gyroscope σ must be a number ≥ 0.');
+        if (!isVec3(e.b_a)) errors.push('IMU ' + X + ' accelerometer bias needs three numeric components.');
+        if (!isVec3(e.b_g)) errors.push('IMU ' + X + ' gyroscope bias needs three numeric components.');
+        if (e.S_a !== undefined && !isMat3(e.S_a)) errors.push('IMU ' + X + ' S_a must be a 3×3 numeric matrix.');
+        if (e.S_g !== undefined && !isMat3(e.S_g)) errors.push('IMU ' + X + ' S_g must be a 3×3 numeric matrix.');
+        ['sigma_ba_walk', 'sigma_bg_walk'].forEach(function (k) {
+          if (e[k] !== undefined && (typeof e[k] !== 'number' || !isFinite(e[k]) || e[k] < 0)) errors.push('IMU ' + X + ' ' + k + ' must be a number ≥ 0.');
+        });
+      });
+    }
+    var rangeAcc = raw.rangeAcc_g, rangeGyro = raw.rangeGyro_dps;
+    if (typeof rangeAcc !== 'number' || !isFinite(rangeAcc) || rangeAcc <= 0) errors.push('Accelerometer full scale must be greater than 0 g.');
+    if (typeof rangeGyro !== 'number' || !isFinite(rangeGyro) || rangeGyro <= 0) errors.push('Gyroscope full scale must be greater than 0 dps.');
+    if (errors.length) return { errors: errors, warnings: warnings };
+
+    var usesLaunch = c.launchTrans || c.launchRot;
+    if (raw.T <= 0) errors.push('Post-launch duration T must be greater than 0 s.');
+    if (raw.Ts < 0) errors.push('Stationary duration T_s cannot be negative.');
+    if (usesLaunch && raw.TL <= 0) errors.push('Launch duration T_L must be greater than 0 s.');
+    if (raw.fs <= 0) errors.push('Sample rate must be greater than 0 Hz.');
+    if (raw.R <= 0) errors.push('Ball radius must be greater than 0 m.');
+    if (raw.L <= 0) errors.push('IMU separation L must be greater than 0 m.');
+    if (raw.g < 0) errors.push('Gravity magnitude cannot be negative.');
+    var TL = usesLaunch ? raw.TL : 0;
+    var Ttotal = raw.Ts + TL + raw.T;
+    var N = Math.floor(Ttotal * raw.fs + 1e-9) + 1;
+    if (Ttotal > 0 && raw.fs > 0) {
+      if (N < 2) errors.push('Recording length × sample rate must give at least 2 samples.');
+      if (N > MAX_SAMPLES) errors.push('Run would have ' + N + ' samples; the current limit is ' + MAX_SAMPLES + '. Shorten the durations or lower the sample rate.');
+    }
+
+    var gVec = [0, 0, -raw.g];
+    var vL = c.translating ? raw.v0.map(function (x, i) { return c.v0Mask[i] ? x : 0; }) : [0, 0, 0];
+    var wL = c.usesW ? raw.w0 : 0;
+    var alpha = c.usesAlpha ? raw.alpha : 0;
+
+    var axis = c.axisFixed ? c.axisFixed.slice() : raw.axis.slice();
+    var an = norm(axis);
+    if (c.rotating) {
+      if (an < 1e-12) errors.push('Spin axis cannot be the zero vector.');
+      else axis = scale(axis, 1 / an);
+    } else {
+      axis = [0, 0, 1];
+    }
+
+    var half = raw.L / 2;
+    var delta = raw.delta.slice();
+    var rhoA = add(delta, [0, 0, half]);   // IMU A relative to true COM, body frame
+    var rhoB = add(delta, [0, 0, -half]);  // IMU B relative to true COM, body frame
+    if (raw.R > 0 && (norm(rhoA) > raw.R + 1e-12 || norm(rhoB) > raw.R + 1e-12)) {
+      errors.push('An IMU lies outside the ball. Reduce L or δ so both sensors are within radius R.');
+    }
+
+    var qConfigured = qFromEulerZYXDeg(raw.euler[0], raw.euler[1], raw.euler[2]);
+    var headingCompat = raw.headingCompat !== false;
+    var q0 = qConfigured, yawRemovedDeg = 0;
+    if (headingCompat) {
+      var qt = qTiltOnly(qConfigured);
+      if (!qt) errors.push('The configured orientation is upside down (body z points straight down), so the tilt-only heading is undefined. Change the orientation or turn off the DIFP-compatible heading option.');
+      else {
+        q0 = qt;
+        var qd = qmul(qConfigured, qconj(qt)); // pure rotation about world z
+        yawRemovedDeg = 2 * Math.atan2(qd[3], qd[0]) * 180 / Math.PI;
+        if (yawRemovedDeg > 180) yawRemovedDeg -= 360;
+        if (yawRemovedDeg <= -180) yawRemovedDeg += 360;
+        if (Math.abs(yawRemovedDeg) < 1e-12) yawRemovedDeg = 0;
+      }
+    }
+
+    if (raw.caseId === 'M1' && raw.v0[1] !== 0) warnings.push('M1 is planar, so v_L,y was set to 0.');
+    if (c.rotating && wL === 0 && alpha === 0) warnings.push('Spin rate and angular acceleration are both zero, so the ball will not rotate.');
+    if (norm(delta) > 0) warnings.push('δ is non-zero: the IMU midpoint is offset from the true COM.');
+    if (raw.Ts === 0) warnings.push('T_s = 0: only sample 0 is recorded at rest.');
+    if (usesLaunch && raw.fs > 0 && TL * raw.fs < 10) warnings.push('The launch pulse spans only ' + (TL * raw.fs).toFixed(1) + ' sample intervals, so it is poorly resolved at this sample rate.');
+    if (headingCompat && Math.abs(yawRemovedDeg) > 1e-9) warnings.push('DIFP-compatible heading: ' + yawRemovedDeg.toFixed(3) + '° of yaw about world z was removed from the configured orientation.');
+
+    // Sensor error parameters actually injected (all zero / identity in ideal mode).
+    function effErr(X) {
+      var e = (raw.imuErr || {})[X] || {};
+      if (errMode === 'ideal') return { S_a: IDENTITY, S_g: IDENTITY, b_a: [0, 0, 0], b_g: [0, 0, 0], sigma_ba_walk: 0, sigma_bg_walk: 0, sigma_a: 0, sigma_g: 0 };
+      return {
+        S_a: e.S_a ? e.S_a.map(function (r) { return r.slice(); }) : IDENTITY,
+        S_g: e.S_g ? e.S_g.map(function (r) { return r.slice(); }) : IDENTITY,
+        b_a: e.b_a.slice(), b_g: e.b_g.slice(),
+        sigma_ba_walk: e.sigma_ba_walk || 0, sigma_bg_walk: e.sigma_bg_walk || 0,
+        sigma_a: e.sigma_a, sigma_g: e.sigma_g
+      };
+    }
+
+    if (errors.length) return { errors: errors, warnings: warnings };
+
+    var tLaunch = raw.Ts, tPost = raw.Ts + TL;
+    return {
+      errors: errors, warnings: warnings,
+      cfg: {
+        caseId: raw.caseId, caseName: c.name, caseDescription: c.description,
+        translating: c.translating, rotating: c.rotating, launchTrans: c.launchTrans, launchRot: c.launchRot, constAlpha: c.constAlpha,
+        T: raw.T, Ts: raw.Ts, TL: TL, Ttotal: Ttotal, tLaunch: tLaunch, tPost: tPost,
+        fs: raw.fs, N: N, dt: 1 / raw.fs, durationActual: (N - 1) / raw.fs,
+        R: raw.R, L: raw.L, delta: delta, g: raw.g, gVec: gVec,
+        p0: raw.p0.slice(), vL: vL,
+        pRelease: add(raw.p0, scale(vL, TL / 2)),
+        euler: raw.euler.slice(), qConfigured: qConfigured, headingCompat: headingCompat, yawRemovedDeg: yawRemovedDeg, q0: q0,
+        axis: axis, wL: wL, alpha: alpha,
+        rhoA: rhoA, rhoB: rhoB,
+        mountA: [1, 0, 0, 0], mountB: [0, 0, 1, 0],
+        errMode: errMode, seed: errMode === 'noisy' ? seed : null,
+        errors: { A: effErr('A'), B: effErr('B') },
+        rangeAcc_g: rangeAcc, rangeGyro_dps: rangeGyro
+      }
+    };
+  }
+
+  // ---- analytic reference kinematics ----
+  function phaseAt(cfg, t) {
+    if (!cfg.translating && !cfg.rotating) return 0;
+    if (t < cfg.tLaunch) return 0;
+    if (t < cfg.tPost) return 1;
+    return 2;
+  }
+  // True COM position, velocity, acceleration (world frame).
+  function comState(cfg, t) {
+    var p0 = cfg.p0, vL = cfg.vL;
+    if (!cfg.translating || t < cfg.tLaunch) return { p: p0.slice(), v: [0, 0, 0], a: [0, 0, 0] };
+    if (t < cfg.tPost) {
+      var h = hann(t - cfg.tLaunch, cfg.TL);
+      return { p: add(p0, scale(vL, h[2])), v: scale(vL, h[1]), a: scale(vL, h[0]) };
+    }
+    var tf = t - cfg.tPost, g = cfg.gVec, pE = cfg.pRelease;
+    return {
+      p: [pE[0] + vL[0] * tf + 0.5 * g[0] * tf * tf, pE[1] + vL[1] * tf + 0.5 * g[1] * tf * tf, pE[2] + vL[2] * tf + 0.5 * g[2] * tf * tf],
+      v: [vL[0] + g[0] * tf, vL[1] + g[1] * tf, vL[2] + g[2] * tf],
+      a: g.slice()
+    };
+  }
+  // Rotation angle about the body-fixed axis n, spin rate and angular acceleration: [theta, w, alpha].
+  function rotState(cfg, t) {
+    if (!cfg.rotating || t < cfg.tLaunch) return [0, 0, 0];
+    var tau = t - cfg.tLaunch;
+    if (cfg.constAlpha) return [0.5 * cfg.alpha * tau * tau, cfg.alpha * tau, cfg.alpha];
+    if (t < cfg.tPost) { var h = hann(tau, cfg.TL); return [cfg.wL * h[2], cfg.wL * h[1], cfg.wL * h[0]]; }
+    var tf = t - cfg.tPost;
+    return [cfg.wL * cfg.TL / 2 + cfg.wL * tf, cfg.wL, 0];
+  }
+
+  // Ground plane z = 0 (world). No contact model: report when the ball's lowest point
+  // (COM z - R) first drops below the plane. COM height is constant at rest, monotonic during
+  // the Hann launch (velocity stays parallel to v_L) and parabolic in flight, so each phase is solved exactly.
+  var GROUND_Z = 0;
+  function groundIntersection(cfg) {
+    var R = cfg.R, h0 = cfg.p0[2] - R - GROUND_Z, t = null;
+    if (h0 < 0) {
+      t = 0;
+    } else if (cfg.translating) {
+      var hE = cfg.pRelease[2] - R - GROUND_Z;
+      if (hE < 0) {
+        var lo = cfg.tLaunch, hi = cfg.tPost;
+        for (var i = 0; i < 200; i++) { var m = 0.5 * (lo + hi); if (comState(cfg, m).p[2] - R - GROUND_Z < 0) hi = m; else lo = m; }
+        t = hi;
+      } else {
+        var vz = cfg.vL[2], az = cfg.gVec[2], tau = null;
+        if (az === 0) { if (vz < 0) tau = hE / -vz; }
+        else if (az < 0) tau = (-vz - Math.sqrt(vz * vz - 2 * az * hE)) / az; // non-negative root
+        if (tau !== null) t = cfg.tPost + tau;
+      }
+    }
+    var intersects = t !== null && t <= cfg.durationActual + 1e-12;
+    var point = null;
+    if (intersects) { point = comState(cfg, t).p; point[2] = GROUND_Z; }
+    return { plane_z_m: GROUND_Z, intersects: intersects, starts_below: h0 < 0, first_t_s: intersects ? t : null, point_world_m: point };
+  }
+
+  // Generate exact reference data, ideal IMU measurements, then measurements with injected errors.
+  function generate(cfg) {
+    var N = cfg.N, fs = cfg.fs;
+    function F3() { return new Float64Array(3 * N); }
+    var o = {
+      N: N,
+      t: new Float64Array(N), phase: new Uint8Array(N),
+      pos: F3(), vel: F3(), acc: F3(), disp: F3(),
+      quat: new Float64Array(4 * N),
+      wb: F3(), ww: F3(), ab: F3(),
+      dir: F3(), speed: new Float64Array(N),
+      mid: F3(), midDisp: F3(), pA: F3(), pB: F3(),
+      fcom: F3(),
+      fAi: F3(), fBi: F3(), gAi: F3(), gBi: F3(),   // ideal (error-free) sensor-frame measurements
+      fA: null, fB: null, gA: null, gB: null        // measurements as exported (errors applied)
+    };
+    var MA = qToMat(cfg.mountA), MB = qToMat(cfg.mountB);
+    var n = cfg.axis;
+    var mid0 = add(cfg.p0, matVec(qToMat(cfg.q0), cfg.delta));
+    var phaseStart = [0, null, null];
+
+    function put(arr, k, v) { arr[3 * k] = v[0]; arr[3 * k + 1] = v[1]; arr[3 * k + 2] = v[2]; }
+
+    for (var k = 0; k < N; k++) {
+      var t = k / fs;
+      o.t[k] = t;
+      var ph = phaseAt(cfg, t);
+      o.phase[k] = ph;
+      if (ph >= 1 && phaseStart[1] === null && cfg.TL > 0) phaseStart[1] = k;
+      if (ph === 2 && phaseStart[2] === null) phaseStart[2] = k;
+
+      var cs = comState(cfg, t), rs = rotState(cfg, t);
+      var q = qnormalize(qmul(cfg.q0, qFromAxisAngle(n, rs[0])));
+      var C = qToMat(q);
+
+      var wb = scale(n, rs[1]), ab = scale(n, rs[2]);
+      var ww = matVec(C, wb);
+      var fc = matTVec(C, sub(cs.a, cfg.gVec));      // specific force at true COM, body frame
+
+      var sp = norm(cs.v);
+      var dir = sp > 1e-12 ? scale(cs.v, 1 / sp) : [0, 0, 0];
+
+      var rotA = add(cross(ab, cfg.rhoA), cross(wb, cross(wb, cfg.rhoA)));
+      var rotB = add(cross(ab, cfg.rhoB), cross(wb, cross(wb, cfg.rhoB)));
+      var midP = add(cs.p, matVec(C, cfg.delta));
+
+      put(o.pos, k, cs.p); put(o.vel, k, cs.v); put(o.acc, k, cs.a); put(o.disp, k, sub(cs.p, cfg.p0));
+      o.quat[4 * k] = q[0]; o.quat[4 * k + 1] = q[1]; o.quat[4 * k + 2] = q[2]; o.quat[4 * k + 3] = q[3];
+      put(o.wb, k, wb); put(o.ww, k, ww); put(o.ab, k, ab);
+      put(o.dir, k, dir); o.speed[k] = sp;
+      put(o.mid, k, midP); put(o.midDisp, k, sub(midP, mid0));
+      put(o.pA, k, add(cs.p, matVec(C, cfg.rhoA)));
+      put(o.pB, k, add(cs.p, matVec(C, cfg.rhoB)));
+      put(o.fcom, k, fc);
+      put(o.fAi, k, matTVec(MA, add(fc, rotA))); put(o.fBi, k, matTVec(MB, add(fc, rotB)));
+      put(o.gAi, k, matTVec(MA, wb)); put(o.gBi, k, matTVec(MB, wb));
+    }
+    o.phaseStart = phaseStart;
+    applySensorErrors(cfg, o);
+    o.range = rangeCheck(cfg, o);
+    o.ground = groundIntersection(cfg);
+    return o;
+  }
+
+  // m[k] = S m_true[k] + b + db[k] + n[k], applied in each sensor frame after the reference
+  // and ideal measurements are complete, so errors can never alter the reference data.
+  // db is a random walk (db[0] = 0, increment std sigma_*_walk per sample); n is white Gaussian.
+  // Standard normals are always drawn in noisy mode and then scaled, so changing a sigma rescales
+  // the same realisation, and a longer run keeps the earlier samples unchanged.
+  function applySensorErrors(cfg, o) {
+    var N = o.N;
+    ['A', 'B'].forEach(function (X) {
+      var fi = o['f' + X + 'i'], gi = o['g' + X + 'i'];
+      var fo = new Float64Array(3 * N), go = new Float64Array(3 * N);
+      if (cfg.errMode === 'ideal') {
+        fo.set(fi); go.set(gi);
+      } else {
+        var e = cfg.errors[X], s = STREAMS[X];
+        var nA = gaussStream(cfg.seed, s.accNoise), nG = gaussStream(cfg.seed, s.gyroNoise);
+        var wA = gaussStream(cfg.seed, s.accWalk), wG = gaussStream(cfg.seed, s.gyroWalk);
+        var dbA = [0, 0, 0], dbG = [0, 0, 0];
+        for (var k = 0; k < N; k++) {
+          var sf = matVec(e.S_a, [fi[3 * k], fi[3 * k + 1], fi[3 * k + 2]]);
+          var sg = matVec(e.S_g, [gi[3 * k], gi[3 * k + 1], gi[3 * k + 2]]);
+          for (var i = 0; i < 3; i++) {
+            if (k > 0) { dbA[i] += e.sigma_ba_walk * wA(); dbG[i] += e.sigma_bg_walk * wG(); }
+            fo[3 * k + i] = sf[i] + e.b_a[i] + dbA[i] + e.sigma_a * nA();
+            go[3 * k + i] = sg[i] + e.b_g[i] + dbG[i] + e.sigma_g * nG();
+          }
+        }
+      }
+      o['f' + X] = fo; o['g' + X] = go;
+    });
+  }
+
+  // Warnings only: compare each individual IMU's measured (sensor-frame, errors included) axis
+  // values with a datasheet full-scale range. These include the COM specific force AND the
+  // centripetal and tangential terms at that IMU. Nothing is clipped.
+  function rangeCheck(cfg, o) {
+    var accFS = cfg.rangeAcc_g * G_STD, gyroFS = cfg.rangeGyro_dps * Math.PI / 180;
+    var out = { accel_full_scale_g: cfg.rangeAcc_g, accel_full_scale_mps2: accFS, gyro_full_scale_dps: cfg.rangeGyro_dps, gyro_full_scale_radps: gyroFS, g_standard_mps2: G_STD, imus: {}, warnings: [] };
+    var axes = ['x', 'y', 'z'];
+    ['A', 'B'].forEach(function (X) {
+      function peak(arr, lim) {
+        var m = 0, ki = 0, ai = 0, cnt = 0;
+        for (var k = 0; k < o.N; k++) for (var i = 0; i < 3; i++) {
+          var v = Math.abs(arr[3 * k + i]);
+          if (v > m) { m = v; ki = k; ai = i; }
+          if (v > lim) cnt++;
+        }
+        return { peak: m, t_s: o.t[ki], axis: axes[ai], samples_over: cnt };
+      }
+      var a = peak(o['f' + X], accFS), g = peak(o['g' + X], gyroFS);
+      out.imus[X] = {
+        accel_peak_abs_mps2: a.peak, accel_peak_t_s: a.t_s, accel_peak_axis: a.axis, accel_axis_samples_over_range: a.samples_over, accel_exceeds: a.samples_over > 0,
+        gyro_peak_abs_radps: g.peak, gyro_peak_t_s: g.t_s, gyro_peak_axis: g.axis, gyro_axis_samples_over_range: g.samples_over, gyro_exceeds: g.samples_over > 0
+      };
+      if (a.samples_over > 0) out.warnings.push('IMU ' + X + ' accelerometer exceeds ±' + cfg.rangeAcc_g + ' g: peak |a_' + a.axis + '| = ' + a.peak.toFixed(1) + ' m/s² (' + (a.peak / G_STD).toFixed(1) + ' g) at t = ' + a.t_s.toFixed(3) + ' s; ' + a.samples_over + ' axis values over range. Not clipped.');
+      if (g.samples_over > 0) out.warnings.push('IMU ' + X + ' gyroscope exceeds ±' + cfg.rangeGyro_dps + ' dps: peak |ω_' + g.axis + '| = ' + (g.peak * 180 / Math.PI).toFixed(0) + ' dps at t = ' + g.t_s.toFixed(3) + ' s; ' + g.samples_over + ' axis values over range. Not clipped.');
+    });
+    return out;
+  }
+
+  // ---- export ----
+  var REF_COLUMNS = [
+    'k', 't_s',
+    'com_px_m', 'com_py_m', 'com_pz_m',
+    'com_vx_mps', 'com_vy_mps', 'com_vz_mps',
+    'com_ax_mps2', 'com_ay_mps2', 'com_az_mps2',
+    'qw', 'qx', 'qy', 'qz',
+    'omega_body_x_radps', 'omega_body_y_radps', 'omega_body_z_radps',
+    'omega_world_x_radps', 'omega_world_y_radps', 'omega_world_z_radps',
+    'alpha_body_x_radps2', 'alpha_body_y_radps2', 'alpha_body_z_radps2',
+    'dir_x', 'dir_y', 'dir_z', 'speed_mps',
+    'mid_px_m', 'mid_py_m', 'mid_pz_m',
+    'imuA_px_m', 'imuA_py_m', 'imuA_pz_m',
+    'imuB_px_m', 'imuB_py_m', 'imuB_pz_m',
+    'fcom_body_x_mps2', 'fcom_body_y_mps2', 'fcom_body_z_mps2',
+    'com_dx_m', 'com_dy_m', 'com_dz_m',
+    'mid_dx_m', 'mid_dy_m', 'mid_dz_m',
+    'phase'
+  ];
+  var IMU_COLUMNS = ['t_s', 'acc_x_mps2', 'acc_y_mps2', 'acc_z_mps2', 'gyro_x_radps', 'gyro_y_radps', 'gyro_z_radps'];
+
+  function fmt(x) { return (x === 0) ? '0' : String(x); } // String() round-trips doubles exactly; maps -0 to 0
+  function tri(a, k) { return fmt(a[3 * k]) + ',' + fmt(a[3 * k + 1]) + ',' + fmt(a[3 * k + 2]); }
+
+  function referenceCSV(d) {
+    var lines = new Array(d.N + 1);
+    lines[0] = REF_COLUMNS.join(',');
+    for (var k = 0; k < d.N; k++) {
+      lines[k + 1] = [
+        k, fmt(d.t[k]),
+        tri(d.pos, k), tri(d.vel, k), tri(d.acc, k),
+        fmt(d.quat[4 * k]) + ',' + fmt(d.quat[4 * k + 1]) + ',' + fmt(d.quat[4 * k + 2]) + ',' + fmt(d.quat[4 * k + 3]),
+        tri(d.wb, k), tri(d.ww, k), tri(d.ab, k),
+        tri(d.dir, k), fmt(d.speed[k]),
+        tri(d.mid, k), tri(d.pA, k), tri(d.pB, k), tri(d.fcom, k),
+        tri(d.disp, k), tri(d.midDisp, k), d.phase[k]
+      ].join(',');
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  function imuCSV(d, which) {
+    var f = which === 'A' ? d.fA : d.fB, g = which === 'A' ? d.gA : d.gB;
+    var lines = new Array(d.N + 1);
+    lines[0] = IMU_COLUMNS.join(',');
+    for (var k = 0; k < d.N; k++) lines[k + 1] = fmt(d.t[k]) + ',' + tri(f, k) + ',' + tri(g, k);
+    return lines.join('\n') + '\n';
+  }
+
+  // Structure: the pipeline must read ONLY pipeline_known_inputs.
+  // Everything else is run metadata or reference data reserved for evaluation.
+  function configObject(cfg, runId, fileNames, d) {
+    var half = cfg.L / 2, ground = d.ground;
+    var MA = qToMat(cfg.mountA), MB = qToMat(cfg.mountB);
+    function errBlock(X) {
+      var e = cfg.errors[X];
+      return {
+        file: X === 'A' ? fileNames.imuA : fileNames.imuB,
+        accelerometer: { scale_factor_matrix_S_a: e.S_a, constant_bias_b_a_mps2: e.b_a, residual_bias_random_walk_increment_std_mps2: e.sigma_ba_walk, white_noise_std_per_sample_mps2: e.sigma_a, rng_stream_ids: { noise: STREAMS[X].accNoise, residual_bias_walk: STREAMS[X].accWalk } },
+        gyroscope: { scale_factor_matrix_S_g: e.S_g, constant_bias_b_g_radps: e.b_g, residual_bias_random_walk_increment_std_radps: e.sigma_bg_walk, white_noise_std_per_sample_radps: e.sigma_g, rng_stream_ids: { noise: STREAMS[X].gyroNoise, residual_bias_walk: STREAMS[X].gyroWalk } }
+      };
+    }
+    function assumedCal() {
+      return {
+        note: 'Nominal calibration the pipeline may assume. These are NOT the injected errors (see reference_only.sensor_model).',
+        accelerometer: { scale_factor_matrix_S_a: IDENTITY, constant_bias_b_a_mps2: [0, 0, 0] },
+        gyroscope: { scale_factor_matrix_S_g: IDENTITY, constant_bias_b_g_radps: [0, 0, 0] }
+      };
+    }
+    return {
+      read_rule: 'The processing pipeline must read only the pipeline_known_inputs block. All other blocks are run metadata or reference data reserved for evaluation.',
+      run_id: runId,
+      simulator: { name: 'dual-imu-football-sim', version: VERSION },
+      generated_utc: new Date().toISOString(),
+
+      pipeline_known_inputs: {
+        conventions: {
+          world_frame: 'right-handed, z-up',
+          body_frame: 'fixed to ball, origin at true centre of mass, axes aligned with IMU A sensor frame, IMU baseline along z_b (IMU A at +z_b, IMU B at -z_b)',
+          quaternion: 'Hamilton, active body-to-world, scalar-first [w, x, y, z]',
+          mounting: 'sensor_to_body_matrix BS_R maps sensor-frame vectors into the body frame: v_body = BS_R v_sensor',
+          accelerometer: 'specific force f = C^T (a - g) including rotational terms at the IMU, in that IMU\'s sensor frame, m/s^2',
+          gyroscope: 'body angular velocity expressed in that IMU\'s sensor frame, rad/s',
+          units: 'SI: m, m/s, m/s^2, rad, rad/s, rad/s^2, s',
+          clock: 't_k = k / rate_hz, identical for both IMUs'
+        },
+        sampling: { rate_hz: cfg.fs, dt_s: cfg.dt, n_samples: cfg.N, t0_s: 0, duration_s: cfg.durationActual },
+        gravity_world_mps2: cfg.gVec,
+        sensors: {
+          separation_L_m: cfg.L,
+          midpoint_offset_from_com: {
+            value_body_m: cfg.delta,
+            assumed_known: true,
+            note: 'Assumed known in simulation only. In real experiments the true COM is not exactly known; the pipeline may deliberately substitute [0, 0, 0] to study reconstruction sensitivity to this assumption.'
+          },
+          imu_A: {
+            file: fileNames.imuA,
+            position_from_midpoint_body_m: [0, 0, half],
+            position_from_com_body_m: cfg.rhoA,
+            position_from_com_depends_on: 'midpoint_offset_from_com (assumed known)',
+            mounting_quaternion_wxyz: cfg.mountA,
+            sensor_to_body_matrix: MA,
+            assumed_calibration: assumedCal()
+          },
+          imu_B: {
+            file: fileNames.imuB,
+            position_from_midpoint_body_m: [0, 0, -half],
+            position_from_com_body_m: cfg.rhoB,
+            position_from_com_depends_on: 'midpoint_offset_from_com (assumed known)',
+            mounting_quaternion_wxyz: cfg.mountB,
+            sensor_to_body_matrix: MB,
+            assumed_calibration: assumedCal()
+          },
+          imu_columns: IMU_COLUMNS
+        },
+        initial_conditions: {
+          assumption: 'The ball is completely stationary at the start of the recording. The duration of the stationary period is not supplied.',
+          com_velocity_mps: [0, 0, 0],
+          angular_velocity_radps: [0, 0, 0],
+          position: 'Not supplied. Reconstructed positions are displacements relative to the initial position (reference columns com_d*, mid_d*).',
+          orientation: 'Not supplied. Estimate from stationary accelerometer data; absolute yaw is unobservable with six-axis IMUs.'
+        }
+      },
+
+      reference_only: {
+        file: fileNames.reference,
+        reference_columns: REF_COLUMNS,
+        reference_column_notes: {
+          com_p_mid_p_imu_p: 'absolute world positions (include the start position p0)',
+          com_d_mid_d: 'displacement from the initial position, comparable with double-integrated pipeline output',
+          phase: '0 = stationary, 1 = launch / spin-up pulse, 2 = post-launch motion'
+        },
+        motion_case: { id: cfg.caseId, name: cfg.caseName, description: cfg.caseDescription },
+        phases: {
+          duration_definition: 'recording length = stationary_s + launch_s + post_launch_s',
+          stationary_s: cfg.Ts, launch_s: cfg.TL, post_launch_s: cfg.T, recording_s: cfg.Ttotal,
+          launch_start_t_s: cfg.tLaunch, post_launch_start_t_s: cfg.tPost,
+          launch_first_sample: d.phaseStart[1], post_launch_first_sample: d.phaseStart[2],
+          launch_profile: 'Hann (raised-cosine) pulse: rate(τ) = (X / T_L)(1 − cos 2πτ/T_L) on [0, T_L], integrating to X; ball supported (gravity reacted) during launch',
+          release_position_world_m: cfg.translating ? cfg.pRelease : null
+        },
+        initial_conditions_true: {
+          start_position_world_m: cfg.p0,
+          orientation_euler_zyx_deg_input: cfg.euler,
+          orientation_configured_wxyz: cfg.qConfigured,
+          heading_mode: cfg.headingCompat ? 'DIFP-compatible tilt-only (shortest-arc rotation from body up to world up)' : 'as configured',
+          yaw_removed_deg: cfg.yawRemovedDeg,
+          orientation_quaternion_wxyz: cfg.q0
+        },
+        ball_radius_m: cfg.R,
+        launch_velocity_world_mps: cfg.vL,
+        spin_axis_body: cfg.axis,
+        spin_rate_after_launch_radps: cfg.wL,
+        spin_angular_acceleration_radps2: cfg.alpha,
+        ground: {
+          plane_z_m: ground.plane_z_m,
+          contact_model: 'none (ball passes through the plane)',
+          intersects: ground.intersects,
+          starts_below_ground: ground.starts_below,
+          first_intersection_t_s: ground.first_t_s
+        },
+        sensor_model: {
+          type: cfg.errMode,
+          equation: 'm[k] = S m_true[k] + b + db[k] + n[k] in each sensor frame; db[0] = 0, db[k] = db[k-1] + sigma_walk * N(0,1); n[k] = sigma * N(0,1), independent per IMU, sensor, axis and sample',
+          random_seed: cfg.seed,
+          rng: 'sfc32 seeded with (seed, stream id, 0x6a09e667, 1), 15 discarded outputs, Box-Muller. Bit-identical within one JavaScript engine; the exported CSVs are the canonical datasets.',
+          imu_A: errBlock('A'),
+          imu_B: errBlock('B'),
+          not_modelled: ['saturation / clipping', 'quantisation', 'clock drift', 'missing samples', 'mounting misalignment']
+        },
+        range_check: {
+          note: 'Warning only. Per-axis measured values at each IMU (COM specific force plus centripetal and tangential terms, errors included) compared with the full-scale range. No clipping is applied.',
+          accel_full_scale_g: d.range.accel_full_scale_g, gyro_full_scale_dps: d.range.gyro_full_scale_dps, g_standard_mps2: d.range.g_standard_mps2,
+          imu_A: d.range.imus.A, imu_B: d.range.imus.B
+        }
+      }
+    };
+  }
+
+  return {
+    VERSION: VERSION, MAX_SAMPLES: MAX_SAMPLES, CASES: CASES,
+    resolve: resolve, generate: generate, groundIntersection: groundIntersection,
+    referenceCSV: referenceCSV, imuCSV: imuCSV, configObject: configObject,
+    REF_COLUMNS: REF_COLUMNS, IMU_COLUMNS: IMU_COLUMNS,
+    util: { add: add, sub: sub, scale: scale, cross: cross, norm: norm, qmul: qmul, qconj: qconj, qToMat: qToMat, matVec: matVec, matTVec: matTVec, qFromEulerZYXDeg: qFromEulerZYXDeg, qTiltOnly: qTiltOnly, hann: hann, comState: comState, rotState: rotState }
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = SimCore;
+// ==CORE-END==
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- case defaults applied when the case changes ----------
+  var TAU = 2 * Math.PI;
+  var DEFAULTS = {
+    M0:  { T: 2,   v0: [0, 0, 0],   axis: [0, 0, 1],     w0: 0,         alpha: 0 },
+    M1:  { T: 1.2, v0: [6, 0, 5],   axis: [0, 0, 1],     w0: 0,         alpha: 0 },
+    // T is the post-launch duration (unchanged from v2). Spin axes keep v2's geometry relative to the
+    // IMU baseline, which moved from x_b to z_b: M2a/M2b spin perpendicular to the baseline, and M3's
+    // axis (v2: 0.3, 0.2, 1 with baseline x) is remapped so its baseline component stays 0.3.
+    M2a: { T: 2,   v0: [0, 0, 0],   axis: [1, 0, 0],     w0: 2 * TAU,   alpha: 0 },
+    M2b: { T: 3,   v0: [0, 0, 0],   axis: [1, 0, 0],     w0: 0,         alpha: TAU },
+    M2c: { T: 2,   v0: [0, 0, 0],   axis: [0, 0, 1],     w0: 2 * TAU,   alpha: 0 },
+    M3:  { T: 1.4, v0: [8, 1.5, 6], axis: [1, 0.2, 0.3], w0: 5 * TAU,   alpha: 0 }
+  };
+
+  function setVec(prefix, v) { ['x', 'y', 'z'].forEach(function (c, i) { $(prefix + c).value = round(v[i]); }); }
+  function round(x) { return Math.round(x * 1e4) / 1e4; }
+
+  function applyCase(id) {
+    var c = SimCore.CASES[id], d = DEFAULTS[id];
+    $('caseDesc').textContent = c.description;
+    $('T').value = d.T;
+    setVec('v', d.v0); setVec('n', d.axis);
+    $('w0').value = round(d.w0); $('alpha').value = round(d.alpha);
+    ['vx', 'vy', 'vz'].forEach(function (k, i) { $(k).disabled = !(c.translating && c.v0Mask[i]); });
+    ['nx', 'ny', 'nz'].forEach(function (k) { $(k).disabled = !c.rotating || !!c.axisFixed; });
+    $('w0').disabled = !c.usesW;
+    $('alpha').disabled = !c.usesAlpha;
+    $('TL').disabled = !(c.launchTrans || c.launchRot);
+    updateRevHint();
+    updateDurHint();
+  }
+  function updateRevHint() {
+    var w = parseFloat($('w0').value), a = parseFloat($('alpha').value);
+    var parts = [];
+    if (isFinite(w) && !$('w0').disabled) parts.push('ω_L = ' + (w / TAU).toFixed(3) + ' rev/s');
+    if (isFinite(a) && !$('alpha').disabled) parts.push('α = ' + (a / TAU).toFixed(3) + ' rev/s²');
+    $('revHint').textContent = parts.join(', ');
+  }
+  // Recording length = T_s + T_L (only for cases with a launch / spin-up pulse) + T.
+  function updateDurHint() {
+    var Ts = num('Ts'), TL = $('TL').disabled ? 0 : num('TL'), T = num('T'), fs = num('fs');
+    var tot = Ts + TL + T;
+    $('durHint').textContent = isFinite(tot)
+      ? 'T is the post-launch motion (free flight, constant spin or spin-up) and is not shortened by the new phases. Recording = T_s' + ($('TL').disabled ? '' : ' + T_L') + ' + T = ' + round(tot) + ' s' + (isFinite(fs) && fs > 0 ? ' (' + (Math.floor(tot * fs + 1e-9) + 1) + ' samples).' : '.')
+      : '';
+    updateNoiseHint();
+  }
+  // Datasheet noise density ND → per-sample σ requires an assumed effective noise bandwidth B_eff.
+  function updateNoiseHint() {
+    var fs = num('fs'), B = fs / 2;
+    if (!(isFinite(fs) && fs > 0)) { $('noiseHint').textContent = ''; return; }
+    var r = Math.sqrt(B);
+    $('noiseHint').textContent = 'From a datasheet noise density ND: σ = ND · √B_eff, where B_eff is the effective noise bandwidth of the sensor\'s output filter (check the datasheet; it is often below f_s/2). Assuming B_eff = f_s/2 = ' + round(B) + ' Hz: ' +
+      'σ_a [m/s²] = ND [µg/√Hz] × ' + (1e-6 * 9.80665 * r).toExponential(3) + ', σ_g [rad/s] = ND [mdps/√Hz] × ' + (1e-3 * Math.PI / 180 * r).toExponential(3) + '.';
+  }
+  function updateErrMode() {
+    var off = $('errMode').value !== 'noisy';
+    $('seed').disabled = off;
+    Array.prototype.forEach.call($('errBlocks').querySelectorAll('input'), function (el) { el.disabled = off; });
+  }
+
+  function num(id) { var s = $(id).value.trim(); return s === '' ? NaN : Number(s); }
+  function vec(prefix) { return [num(prefix + 'x'), num(prefix + 'y'), num(prefix + 'z')]; }
+  function readRaw() {
+    return {
+      caseId: $('case').value, T: num('T'), fs: num('fs'), R: num('R'), L: num('L'), g: num('g'),
+      delta: vec('d'), p0: vec('p'), v0: vec('v'),
+      euler: [num('yaw'), num('pitch'), num('roll')],
+      axis: vec('n'), w0: num('w0'), alpha: num('alpha'),
+      Ts: num('Ts'), TL: num('TL'), headingCompat: $('headingCompat').checked,
+      errMode: $('errMode').value, seed: num('seed'),
+      imuErr: {
+        A: { sigma_a: num('saA'), sigma_g: num('sgA'), b_a: vec('baA'), b_g: vec('bgA') },
+        B: { sigma_a: num('saB'), sigma_g: num('sgB'), b_a: vec('baB'), b_g: vec('bgB') }
+      },
+      rangeAcc_g: num('rangeAcc'), rangeGyro_dps: num('rangeGyro')
+    };
+  }
+
+  function showMessages(errors, warnings) {
+    var box = $('msgs'); box.innerHTML = '';
+    errors.forEach(function (m) { var p = document.createElement('p'); p.className = 'err'; p.textContent = m; box.appendChild(p); });
+    warnings.forEach(function (m) { var p = document.createElement('p'); p.className = 'warn'; p.textContent = m; box.appendChild(p); });
+  }
+
+  // ---------- state ----------
+  var run = null; // { cfg, data, runId, files }
+  var playing = false, simTime = 0, lastFrame = 0;
+
+  // ---------- generation ----------
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function makeRunId(caseId) {
+    var d = new Date();
+    // Neutral run ID: the motion case is NOT encoded in names that the pipeline sees.
+    return 'run_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+  }
+
+  function generate() {
+    var res = SimCore.resolve(readRaw());
+    showMessages(res.errors, res.warnings);
+    if (res.errors.length) return;
+    var cfg = res.cfg;
+    var data = SimCore.generate(cfg);
+    var gText = groundText(data.ground);
+    var warns = res.warnings.concat(data.range.warnings);
+    showMessages([], gText ? warns.concat([gText]) : warns);
+    $('groundFlag').textContent = gText || '';
+    $('groundFlag').hidden = !gText;
+    var runId = makeRunId(cfg.caseId);
+    var files = {
+      reference: runId + '_reference.csv', imuA: runId + '_imu_A.csv',
+      imuB: runId + '_imu_B.csv', config: runId + '_config.json'
+    };
+    run = { cfg: cfg, data: data, runId: runId, files: files, cache: {} };
+    ['dlRef', 'dlA', 'dlB', 'dlCfg', 'dlAll', 'play', 'restart', 'scrub'].forEach(function (id) { $(id).disabled = false; });
+    $('scrub').max = String(data.N - 1);
+    renderSummary();
+    if (scene) buildRunGraphics();
+    simTime = 0; setPlaying(true);
+  }
+
+  function groundText(g) {
+    if (!g.intersects) return '';
+    if (g.starts_below) return 'The ball starts below the ground plane (z = 0). Impacts are not modelled.';
+    return 'Passes through the ground plane (z = 0) at t = ' + g.first_t_s.toFixed(3) + ' s. Impacts are not modelled.';
+  }
+
+  function renderSummary() {
+    var c = run.cfg;
+    var rows = [
+      ['Run', run.runId],
+      ['Samples N', String(c.N)],
+      ['Time step Δt', (c.dt * 1000).toPrecision(4) + ' ms'],
+      ['Last timestamp', c.durationActual.toPrecision(6) + ' s'],
+      ['Phases T_s / T_L / T', [c.Ts, c.TL, c.T].map(function (x) { return round(x); }).join(' / ') + ' s'],
+      ['q₀ (w, x, y, z)', c.q0.map(function (x) { return x.toFixed(4); }).join(', ')],
+      ['Spin axis n', c.axis.map(function (x) { return x.toFixed(3); }).join(', ')],
+      ['Sensor model', c.errMode === 'noisy' ? 'noise and bias, seed ' + c.seed : 'ideal']
+    ];
+    $('summary').innerHTML = '';
+    rows.forEach(function (r) {
+      var div = document.createElement('div');
+      var a = document.createElement('span'); a.textContent = r[0];
+      var b = document.createElement('span'); b.textContent = r[1];
+      div.appendChild(a); div.appendChild(b); $('summary').appendChild(div);
+    });
+  }
+
+  // ---------- export ----------
+  function fileText(kind) {
+    if (run.cache[kind]) return run.cache[kind];
+    var s;
+    if (kind === 'reference') s = SimCore.referenceCSV(run.data);
+    else if (kind === 'imuA') s = SimCore.imuCSV(run.data, 'A');
+    else if (kind === 'imuB') s = SimCore.imuCSV(run.data, 'B');
+    else s = JSON.stringify(SimCore.configObject(run.cfg, run.runId, run.files, run.data), null, 2) + '\n';
+    run.cache[kind] = s;
+    return s;
+  }
+  function download(kind) {
+    if (!run) return;
+    var mime = kind === 'config' ? 'application/json' : 'text/csv';
+    var blob = new Blob([fileText(kind)], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = run.files[kind];
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  // ---------- 3D scene ----------
+  var scene = null, camera, renderer, ballGroup, trailCom, trailA, trailB, startMark, endMark, gridHelper, worldAxes, groundRing;
+  var vpW = 1, vpH = 1;
+  var AXIS_HEX = ['#D2463C', '#3A9A4A', '#3D6FD0'];
+  var gizmo = { scene: null, cam: null, size: 104, margin: 12 };
+  var cam = { target: null, r: 1.2, az: -2.2, el: 0.35 };
+  var DISPLAY_MAX_POINTS = 6000;
+
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function col(name) { return new THREE.Color(cssVar(name) || '#888888'); }
+
+  function initScene() {
+    if (typeof THREE === 'undefined') {
+      $('empty').textContent = 'The 3D view could not load (three.js unavailable). Generation and export still work.';
+      return;
+    }
+    var vp = $('viewport');
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(45, 1, 0.005, 500);
+    camera.up.set(0, 0, 1); // world frame is z-up; no axis remapping needed
+    cam.target = new THREE.Vector3(0, 0, 1);
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    vp.insertBefore(renderer.domElement, vp.firstChild);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 0.85));
+    var sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(3, -4, 6); scene.add(sun);
+
+    renderer.autoClear = false;
+    initGizmo();
+
+    applyTheme();
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+    bindOrbit(renderer.domElement);
+    new ResizeObserver(resize).observe(vp);
+    resize();
+    requestAnimationFrame(frame);
+  }
+
+  // Text sprite for axis labels (always faces the camera).
+  function makeLabel(text, hex, worldSize) {
+    var cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+    var x = cv.getContext('2d');
+    x.font = '600 88px "IBM Plex Sans", system-ui, sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = 12; x.strokeStyle = cssVar('--panel') || '#ffffff'; x.strokeText(text, 64, 68);
+    x.fillStyle = hex; x.fillText(text, 64, 68);
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+    sp.scale.set(worldSize, worldSize, 1);
+    sp.renderOrder = 10;
+    return sp;
+  }
+
+  // Labelled world axes at the origin, 1 m long.
+  function buildWorldAxes() {
+    if (worldAxes) disposeObj(worldAxes);
+    worldAxes = new THREE.Group();
+    var dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], names = ['X', 'Y', 'Z'];
+    dirs.forEach(function (d, i) {
+      var v = new THREE.Vector3(d[0], d[1], d[2]);
+      worldAxes.add(new THREE.ArrowHelper(v, new THREE.Vector3(0, 0, 0), 1, AXIS_HEX[i], 0.1, 0.05));
+      var lab = makeLabel(names[i], AXIS_HEX[i], 0.2);
+      lab.position.copy(v.clone().multiplyScalar(1.15));
+      worldAxes.add(lab);
+    });
+    scene.add(worldAxes);
+  }
+
+  // Orientation gizmo: world axes rendered in a corner, rotating with the view.
+  function initGizmo() {
+    gizmo.scene = new THREE.Scene();
+    gizmo.cam = new THREE.OrthographicCamera(-1.75, 1.75, 1.75, -1.75, 0.1, 20);
+    gizmo.cam.up.set(0, 0, 1);
+  }
+  function buildGizmoContents() {
+    while (gizmo.scene.children.length) {
+      var o = gizmo.scene.children[0];
+      gizmo.scene.remove(o);
+      o.traverse(function (c) {
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach(function (m) { if (m.map) m.map.dispose(); m.dispose(); });
+      });
+    }
+    var cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+    var x = cv.getContext('2d');
+    x.beginPath(); x.arc(64, 64, 62, 0, 2 * Math.PI);
+    x.globalAlpha = 0.85; x.fillStyle = cssVar('--panel') || '#ffffff'; x.fill();
+    x.globalAlpha = 1; x.lineWidth = 2; x.strokeStyle = cssVar('--line') || '#cccccc'; x.stroke();
+    var bd = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, depthWrite: false, transparent: true }));
+    bd.scale.set(3.4, 3.4, 1); bd.renderOrder = -1;
+    gizmo.scene.add(bd);
+    var dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], names = ['X', 'Y', 'Z'];
+    dirs.forEach(function (d, i) {
+      var v = new THREE.Vector3(d[0], d[1], d[2]);
+      gizmo.scene.add(new THREE.ArrowHelper(v, new THREE.Vector3(0, 0, 0), 1, AXIS_HEX[i], 0.28, 0.16));
+      var lab = makeLabel(names[i], AXIS_HEX[i], 0.6);
+      lab.position.copy(v.clone().multiplyScalar(1.38));
+      gizmo.scene.add(lab);
+    });
+  }
+
+  function applyTheme() {
+    if (!scene) return;
+    scene.background = col('--scene');
+    renderer.setClearColor(scene.background, 1);
+    buildWorldAxes();
+    if (gizmo.scene) buildGizmoContents();
+    // GridHelper bakes colours into vertices, so rebuild it for the current theme
+    if (gridHelper) disposeObj(gridHelper);
+    gridHelper = new THREE.GridHelper(20, 20, col('--muted'), col('--grid'));
+    gridHelper.rotation.x = Math.PI / 2; // lie in world x-y plane (z = 0)
+    scene.add(gridHelper);
+    if (run) buildRunGraphics(true);
+  }
+
+  function resize() {
+    var vp = $('viewport'), w = vp.clientWidth, h = Math.max(vp.clientHeight, 1);
+    renderer.setSize(w, h);
+    vpW = w; vpH = h;
+    gizmo.size = w < 600 ? 84 : 104;
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+
+  function ballTexture() {
+    var cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
+    var x = cv.getContext('2d');
+    x.fillStyle = '#f2f2ee'; x.fillRect(0, 0, 512, 256);
+    x.fillStyle = '#2a3440';
+    for (var i = 0; i < 8; i += 2) x.fillRect(i * 64, 0, 64, 256);   // longitudinal panels
+    x.fillStyle = '#d24a3a'; x.fillRect(0, 118, 512, 20);             // equator band
+    var t = new THREE.CanvasTexture(cv);
+    return t;
+  }
+
+  function disposeObj(o) {
+    if (!o) return;
+    scene.remove(o);
+    o.traverse(function (c) {
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach(function (m) { if (m.map) m.map.dispose(); m.dispose(); });
+    });
+  }
+
+  function makeTrail(arr, N, colour) {
+    var stride = Math.max(1, Math.ceil(N / DISPLAY_MAX_POINTS));
+    var idx = [];
+    for (var k = 0; k < N; k += stride) idx.push(k);
+    if (idx[idx.length - 1] !== N - 1) idx.push(N - 1);
+    var pos = new Float32Array(idx.length * 3);
+    idx.forEach(function (k, i) { pos[3 * i] = arr[3 * k]; pos[3 * i + 1] = arr[3 * k + 1]; pos[3 * i + 2] = arr[3 * k + 2]; });
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    var line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: colour }));
+    line.userData.idx = idx;
+    line.frustumCulled = false;
+    return line;
+  }
+  function setTrailUpTo(line, k) {
+    if (!line) return;
+    var idx = line.userData.idx, n = 0;
+    while (n < idx.length && idx[n] <= k) n++;
+    line.geometry.setDrawRange(0, Math.max(n, 1));
+  }
+
+  function buildRunGraphics(keepCamera) {
+    [ballGroup, trailCom, trailA, trailB, startMark, endMark, groundRing].forEach(disposeObj);
+    groundRing = null;
+    var c = run.cfg, d = run.data, R = c.R;
+
+    ballGroup = new THREE.Group();
+    var sGeo = new THREE.SphereGeometry(R, 48, 24); sGeo.rotateX(Math.PI / 2); // poles along body z
+    var sMat = new THREE.MeshStandardMaterial({ map: ballTexture(), transparent: true, opacity: 0.42, depthWrite: false, roughness: 0.7 });
+    ballGroup.add(new THREE.Mesh(sGeo, sMat));
+
+    function axisLine(dir, hex) {
+      var g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(dir[0], dir[1], dir[2]).multiplyScalar(1.35 * R)]);
+      return new THREE.Line(g, new THREE.LineBasicMaterial({ color: hex }));
+    }
+    ballGroup.add(axisLine([1, 0, 0], 0xd2463c), axisLine([0, 1, 0], 0x3a9a4a), axisLine([0, 0, 1], 0x3d6fd0));
+
+    var box = 0.12 * R;
+    // IMU box (thin along its sensor z) oriented by its mounting quaternion, plus a short sensor-axis triad.
+    function imuMesh(rho, colourVar, mount) {
+      var grp = new THREE.Group();
+      grp.position.set(rho[0], rho[1], rho[2]);
+      grp.quaternion.set(mount[1], mount[2], mount[3], mount[0]); // three.js (x, y, z, w)
+      grp.add(new THREE.Mesh(new THREE.BoxGeometry(box, box * 0.8, box * 0.35), new THREE.MeshStandardMaterial({ color: col(colourVar) })));
+      [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach(function (a, i) {
+        var g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(a[0], a[1], a[2]).multiplyScalar(0.45 * R)]);
+        grp.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: AXIS_HEX[i] })));
+      });
+      return grp;
+    }
+    ballGroup.add(imuMesh(c.rhoA, '--imuA', c.mountA), imuMesh(c.rhoB, '--imuB', c.mountB));
+    var base = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3().fromArray(c.rhoA), new THREE.Vector3().fromArray(c.rhoB)]);
+    ballGroup.add(new THREE.Line(base, new THREE.LineDashedMaterial({ color: col('--muted'), dashSize: R * 0.06, gapSize: R * 0.04 })).computeLineDistances());
+
+    var com = new THREE.Mesh(new THREE.SphereGeometry(0.06 * R, 16, 8), new THREE.MeshBasicMaterial({ color: col('--com') }));
+    ballGroup.add(com);
+    var mid = new THREE.Mesh(new THREE.OctahedronGeometry(0.07 * R), new THREE.MeshBasicMaterial({ color: col('--mid') }));
+    mid.position.set(c.delta[0], c.delta[1], c.delta[2]);
+    ballGroup.add(mid);
+    scene.add(ballGroup);
+
+    trailCom = makeTrail(d.pos, d.N, col('--com'));
+    trailA = makeTrail(d.pA, d.N, col('--imuA'));
+    trailB = makeTrail(d.pB, d.N, col('--imuB'));
+    scene.add(trailCom, trailA, trailB);
+
+    var mk = 0.25 * R;
+    startMark = new THREE.Mesh(new THREE.SphereGeometry(mk, 16, 8), new THREE.MeshBasicMaterial({ color: col('--ink'), wireframe: true }));
+    startMark.position.fromArray(d.pos, 0);
+    endMark = new THREE.Mesh(new THREE.SphereGeometry(mk, 16, 8), new THREE.MeshBasicMaterial({ color: col('--com'), wireframe: true }));
+    endMark.position.fromArray(d.pos, 3 * (d.N - 1));
+    scene.add(startMark, endMark);
+
+    // Marks where the ball first passes through the ground plane (no impact model).
+    if (d.ground.intersects && !d.ground.starts_below) {
+      groundRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.1 * R, 1.5 * R, 40),
+        new THREE.MeshBasicMaterial({ color: col('--warn-ink'), side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+      groundRing.position.set(d.ground.point_world_m[0], d.ground.point_world_m[1], d.ground.plane_z_m + 1e-4);
+      scene.add(groundRing);
+    }
+
+    $('empty').hidden = true; $('readout').hidden = false;
+
+    if (!keepCamera) {
+      var translating = SimCore.CASES[c.caseId].translating;
+      $('follow').checked = !translating;
+      if (translating) fitToPath(); else { cam.r = 8 * R; cam.target.fromArray(d.pos, 0); }
+    }
+    showAt(currentIndex());
+  }
+
+  function fitToPath() {
+    if (!run) return;
+    var d = run.data, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (var k = 0; k < d.N; k++) for (var i = 0; i < 3; i++) {
+      var v = d.pos[3 * k + i]; if (v < min[i]) min[i] = v; if (v > max[i]) max[i] = v;
+    }
+    cam.target.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+    var ext = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+    cam.r = Math.max(ext * 1.5, 10 * run.cfg.R);
+    $('follow').checked = false;
+  }
+
+  // ---------- orbit camera (drag to rotate, wheel to zoom) ----------
+  function bindOrbit(el) {
+    var drag = null;
+    el.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      cam.az -= (e.clientX - drag.x) * 0.006;
+      cam.el = Math.max(-1.5, Math.min(1.5, cam.el + (e.clientY - drag.y) * 0.006));
+      drag = { x: e.clientX, y: e.clientY };
+    });
+    el.addEventListener('pointerup', function () { drag = null; });
+    el.addEventListener('pointercancel', function () { drag = null; });
+    el.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      cam.r = Math.max(0.05, Math.min(400, cam.r * Math.exp(e.deltaY * 0.0012)));
+    }, { passive: false });
+  }
+  function updateCamera() {
+    var ce = Math.cos(cam.el);
+    camera.position.set(
+      cam.target.x + cam.r * ce * Math.cos(cam.az),
+      cam.target.y + cam.r * ce * Math.sin(cam.az),
+      cam.target.z + cam.r * Math.sin(cam.el));
+    camera.lookAt(cam.target);
+  }
+
+  // ---------- playback ----------
+  function currentIndex() {
+    if (!run) return 0;
+    return Math.min(run.data.N - 1, Math.max(0, Math.floor(simTime * run.cfg.fs + 1e-9)));
+  }
+  function setPlaying(p) {
+    playing = p;
+    $('play').textContent = p ? 'Pause' : 'Play';
+    lastFrame = performance.now();
+  }
+
+  function fmtNum(x, d) { var s = x.toFixed(d); return (s.charAt(0) === '-' ? '−' + s.slice(1) : s); }
+  function fmtVec(a, k, d) { return fmtNum(a[3 * k], d) + ', ' + fmtNum(a[3 * k + 1], d) + ', ' + fmtNum(a[3 * k + 2], d); }
+
+  function showAt(k) {
+    if (!run) return;
+    var d = run.data;
+    if (ballGroup) {
+      ballGroup.position.set(d.pos[3 * k], d.pos[3 * k + 1], d.pos[3 * k + 2]);
+      // three.js Quaternion is (x, y, z, w); our storage is (w, x, y, z)
+      ballGroup.quaternion.set(d.quat[4 * k + 1], d.quat[4 * k + 2], d.quat[4 * k + 3], d.quat[4 * k]);
+      var done = k >= d.N - 1;
+      setTrailUpTo(trailCom, k);
+      var showImu = $('imuPaths').checked;
+      trailA.visible = trailB.visible = showImu;
+      if (showImu) { setTrailUpTo(trailA, k); setTrailUpTo(trailB, k); }
+      var moving = SimCore.CASES[run.cfg.caseId].translating;
+      startMark.visible = moving;
+      endMark.visible = moving && done; // full reference path marked once the run completes
+      if (groundRing) groundRing.visible = d.t[k] >= d.ground.first_t_s;
+      if ($('follow').checked) cam.target.set(d.pos[3 * k], d.pos[3 * k + 1], d.pos[3 * k + 2]);
+    }
+    $('r_t').textContent = k + ', ' + d.t[k].toFixed(4) + ' s (' + ['stationary', 'launch', 'post-launch'][d.phase[k]] + ')';
+    $('r_p').textContent = fmtVec(d.pos, k, 3);
+    $('r_v').textContent = fmtNum(d.speed[k], 3);
+    var wb = [d.wb[3 * k], d.wb[3 * k + 1], d.wb[3 * k + 2]];
+    $('r_w').textContent = fmtNum(Math.hypot(wb[0], wb[1], wb[2]), 3);
+    $('r_q').textContent = [0, 1, 2, 3].map(function (i) { return fmtNum(d.quat[4 * k + i], 3); }).join(', ');
+    $('r_fa').textContent = fmtVec(d.fA, k, 2);
+    $('r_fb').textContent = fmtVec(d.fB, k, 2);
+    $('r_ga').textContent = fmtVec(d.gA, k, 2);
+    $('r_gb').textContent = fmtVec(d.gB, k, 2);
+    $('scrub').value = String(k);
+    $('tlabel').textContent = 't = ' + d.t[k].toFixed(3) + ' / ' + run.cfg.durationActual.toFixed(3) + ' s';
+  }
+
+  function frame(now) {
+    if (run && playing) {
+      var dt = Math.min(0.1, (now - lastFrame) / 1000);
+      simTime += dt * parseFloat($('speed').value);
+      if (simTime >= run.cfg.durationActual) { simTime = run.cfg.durationActual; setPlaying(false); }
+    }
+    lastFrame = now;
+    if (run) showAt(currentIndex());
+    if (scene) {
+      updateCamera();
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, vpW, vpH);
+      renderer.clear();
+      renderer.render(scene, camera);
+      // gizmo in the bottom-right corner, oriented like the main camera
+      var s = gizmo.size, m = gizmo.margin;
+      gizmo.cam.position.copy(camera.position).sub(cam.target).normalize().multiplyScalar(5);
+      gizmo.cam.lookAt(0, 0, 0);
+      renderer.clearDepth();
+      renderer.setScissorTest(true);
+      renderer.setScissor(vpW - s - m, m, s, s);
+      renderer.setViewport(vpW - s - m, m, s, s);
+      renderer.render(gizmo.scene, gizmo.cam);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, vpW, vpH);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- wiring ----------
+  $('case').addEventListener('change', function () { applyCase(this.value); });
+  $('w0').addEventListener('input', updateRevHint);
+  $('alpha').addEventListener('input', updateRevHint);
+  ['T', 'Ts', 'TL', 'fs'].forEach(function (id) { $(id).addEventListener('input', updateDurHint); });
+  $('errMode').addEventListener('change', updateErrMode);
+  $('generate').addEventListener('click', generate);
+  $('dlRef').addEventListener('click', function () { download('reference'); });
+  $('dlA').addEventListener('click', function () { download('imuA'); });
+  $('dlB').addEventListener('click', function () { download('imuB'); });
+  $('dlCfg').addEventListener('click', function () { download('config'); });
+  $('dlAll').addEventListener('click', function () {
+    ['reference', 'imuA', 'imuB', 'config'].forEach(function (k, i) { setTimeout(function () { download(k); }, i * 400); });
+  });
+  $('play').addEventListener('click', function () {
+    if (!run) return;
+    if (!playing && currentIndex() >= run.data.N - 1) simTime = 0;
+    setPlaying(!playing);
+  });
+  $('restart').addEventListener('click', function () { simTime = 0; setPlaying(true); });
+  $('scrub').addEventListener('input', function () {
+    if (!run) return;
+    setPlaying(false);
+    simTime = parseInt(this.value, 10) / run.cfg.fs;
+  });
+  $('fit').addEventListener('click', fitToPath);
+
+  applyCase($('case').value);
+  updateErrMode();
+  initScene();
+  if (!scene) requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
